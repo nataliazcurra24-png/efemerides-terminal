@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terminal de Efemérides Avanzada</title>
+<style>
+  body {
+    background-color: #0e0e0e;
+    color: #33ff33;
+    font-family: 'Courier New', Courier, monospace;
+    padding: 20px;
+  }
+  #terminal {
+    max-width: 800px;
+    margin: 0 auto;
+    overflow-y: auto;
+    height: 90vh;
+    border: 2px solid #33ff33;
+    padding: 10px;
+    border-radius: 5px;
+  }
+  .line {
+    white-space: pre-wrap;
+    margin-bottom: 5px;
+  }
+  #input-line {
+    display: flex;
+    align-items: center;
+  }
+  #input-line span {
+    margin-right: 5px;
+  }
+  #command {
+    background: none;
+    border: none;
+    color: #33ff33;
+    font-family: 'Courier New', Courier, monospace;
+    outline: none;
+    flex: 1;
+  }
+  .year { color: #ff9933; }
+  .event { color: #33ffff; }
+  .date { color: #ffffff; }
+</style>
+</head>
+<body>
+<div id="terminal">
+  <div id="output"></div>
+  <div id="input-line" class="line">
+    <span>&gt;</span>
+    <input type="text" id="command" autocomplete="off" placeholder="Escribe 'help' para comandos">
+  </div>
+</div>
+
+<script>
+const output = document.getElementById('output');
+const commandInput = document.getElementById('command');
+let commandHistory = [];
+let historyIndex = -1;
+let efemeridesCache = [];
+let currentIndex = 0;
+
+// Typewriter
+function typeWriter(text, i = 0, callback) {
+    if (i < text.length) {
+        output.innerHTML += text.charAt(i);
+        i++;
+        setTimeout(() => typeWriter(text, i, callback), 20);
+    } else if (callback) {
+        output.innerHTML += '\n';
+        scrollTerminal();
+        callback();
+    }
+}
+
+// Scroll automático
+function scrollTerminal() {
+    const terminal = document.getElementById('terminal');
+    terminal.scrollTop = terminal.scrollHeight;
+}
+
+// Obtener efemérides del día
+async function getEfemeridesDia() {
+    const hoy = new Date();
+    const dia = hoy.getDate();
+    const mes = hoy.getMonth() + 1;
+    try {
+        const res = await fetch(`https://history.muffinlabs.com/date/${mes}/${dia}`);
+        const data = await res.json();
+        const events = data.data.Events;
+        efemeridesCache = events;
+        currentIndex = 0;
+        if (events.length > 0) {
+            showEfemeride(currentIndex);
+        } else {
+            typeWriter("No hay efemérides para hoy.", () => {});
+        }
+    } catch {
+        typeWriter("Error al cargar efemérides.", () => {});
+    }
+}
+
+// Mostrar efeméride específica
+function showEfemeride(index) {
+    if (efemeridesCache.length === 0) {
+        typeWriter("No hay efemérides disponibles.", () => {});
+        return;
+    }
+    const e = efemeridesCache[index];
+    const text = `<span class="year">${e.year}</span>: <span class="event">${e.text}</span>`;
+    typeWriter(text, 0, () => {});
+}
+
+// Obtener efemérides por año
+async function getEfemeridesYear(year) {
+    try {
+        const res = await fetch(`https://history.muffinlabs.com/year/${year}`);
+        const data = await res.json();
+        const events = data.data.Events;
+        if (events.length > 0) {
+            const randomEvent = events[Math.floor(Math.random() * events.length)];
+            const text = `<span class="year">${randomEvent.year}</span>: <span class="event">${randomEvent.text}</span>`;
+            typeWriter(text, 0, () => {});
+        } else {
+            typeWriter("No hay efemérides para este año.", () => {});
+        }
+    } catch {
+        typeWriter("Error al cargar efemérides del año.", () => {});
+    }
+}
+
+// Mostrar ayuda
+function showHelp() {
+    const helpText = `
+Comandos:
+help        - Mostrar esta ayuda
+today       - Efemérides de hoy
+next        - Siguiente efeméride del día
+prev        - Anterior efeméride del día
+random      - Efeméride aleatoria del día
+year YYYY   - Efeméride de un año específico
+`;
+    typeWriter(helpText, 0, () => {});
+}
+
+// Manejo de comandos
+commandInput.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter') {
+        const cmd = commandInput.value.trim();
+        output.innerHTML += `\n> ${cmd}\n`;
+        commandHistory.push(cmd);
+        historyIndex = commandHistory.length;
+        commandInput.value = '';
+
+        if (cmd.toLowerCase() === 'help') showHelp();
+        else if (cmd.toLowerCase() === 'today') getEfemeridesDia();
+        else if (cmd.toLowerCase() === 'next') {
+            if (currentIndex < efemeridesCache.length - 1) currentIndex++;
+            showEfemeride(currentIndex);
+        }
+        else if (cmd.toLowerCase() === 'prev') {
+            if (currentIndex > 0) currentIndex--;
+            showEfemeride(currentIndex);
+        }
+        else if (cmd.toLowerCase() === 'random') {
+            const hoy = new Date();
+            const dia = hoy.getDate();
+            const mes = hoy.getMonth() + 1;
+            try {
+                const res = await fetch(`https://history.muffinlabs.com/date/${mes}/${dia}`);
+                const data = await res.json();
+                const events = data.data.Events;
+                if (events.length > 0) {
+                    const randomEvent = events[Math.floor(Math.random() * events.length)];
+                    typeWriter(`<span class="year">${randomEvent.year}</span>: <span class="event">${randomEvent.text}</span>`, 0, () => {});
+                }
+            } catch {
+                typeWriter("Error al cargar efemérides.", () => {});
+            }
+        }
+        else if (cmd.toLowerCase().startsWith('year ')) {
+            const year = cmd.split(' ')[1];
+            if (year && !isNaN(year)) getEfemeridesYear(year);
+            else typeWriter("Año no válido.", () => {});
+        }
+        else {
+            typeWriter("Comando no reconocido. Escribe 'help' para ver comandos.", () => {});
+        }
+    }
+    // Historial con flechas
+    else if (e.key === 'ArrowUp') {
+        if (historyIndex > 0) {
+            historyIndex--;
+            commandInput.value = commandHistory[historyIndex];
+        }
+    }
+    else if (e.key === 'ArrowDown') {
+        if (historyIndex < commandHistory.length - 1) {
+            historyIndex++;
+            commandInput.value = commandHistory[historyIndex];
+        } else {
+            historyIndex = commandHistory.length;
+            commandInput.value = '';
+        }
+    }
+});
+
+// Mostrar efemérides al iniciar
+getEfemeridesDia();
+</script>
+</body>
+</html>
